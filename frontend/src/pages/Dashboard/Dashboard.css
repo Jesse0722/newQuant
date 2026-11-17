@@ -1,0 +1,9 @@
+/* 仪表盘按 A 股习惯统一为红涨绿跌。 */
+.dashboard-page {
+  --color-up: #ff4757;
+  --color-up-dim: rgba(255, 71, 87, 0.12);
+  --color-down: #00e676;
+  --color-down-dim: rgba(0, 230, 118, 0.12);
+  --shadow-up: 0 0 16px rgba(255, 71, 87, 0.15);
+  --shadow-down: 0 0 16px rgba(0, 230, 118, 0.15);
+}

@@ -20,6 +20,7 @@ import type {
 } from '../../types'
 import StatCard from '../../components/StatCard'
 import { openStockDetail } from '../../utils/openStockDetail'
+import './Dashboard.css'
 
 function parseDashboardError(err: unknown): { message: string; hint?: string } {
   if (axios.isAxiosError(err)) {
@@ -437,7 +438,7 @@ const Dashboard: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="dashboard-page" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>资金流向总览</div>
@@ -464,7 +465,7 @@ const Dashboard: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 12 }}>
         <StatCard title="流入板块" value={summary.inflow_sector_count} unit="个" icon={<ThunderboltOutlined />} accentColor="var(--color-up)" />
         <StatCard title="流入涨停" value={summary.inflow_limit_count} unit="家" icon={<RiseOutlined />} accentColor="var(--color-up)" />
-        <StatCard title="最高连板" value={summary.max_up_streak} unit="板" icon={<FireOutlined />} accentColor="var(--color-warn)" />
+        <StatCard title="最高连板" value={summary.max_up_streak} unit="板" icon={<FireOutlined />} accentColor="var(--color-up)" />
         <StatCard title="流出板块" value={summary.outflow_sector_count} unit="个" icon={<FallOutlined />} accentColor="var(--color-down)" />
         <StatCard title="流出跌停" value={summary.outflow_limit_count} unit="家" icon={<WarningOutlined />} accentColor="var(--color-down)" />
         <StatCard title="最高连跌" value={summary.max_down_streak} unit="板" icon={<FallOutlined />} accentColor="var(--color-down)" />
