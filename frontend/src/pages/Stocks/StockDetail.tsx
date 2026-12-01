@@ -32,6 +32,7 @@ import { extractTradeFromImage } from '../../api/ocr'
 import type { JsonObject, StockAiAnalysisRecord, StockAiAnalysisSection, StockChartData, StockAlertItem, TradeDetail } from '../../types'
 import { makeKlineAxisTooltipFormatter } from '../../utils/klineChartTooltip'
 import { getNotifications, subscribeNotifications, upsertNotification } from '../../services/notificationCenter'
+import EastmoneyIntradayChart from '../../components/EastmoneyIntradayChart'
 
 const SHOW_STOCK_DETAIL_TRADING_ENTRIES = false
 const SHOW_STOCK_DETAIL_ALERTS_AND_DETAILS = false
@@ -92,6 +93,7 @@ const StockDetail: React.FC<StockDetailProps> = ({ embedded = false, tsCode: pro
   const [details, setDetails] = useState<TradeDetail[]>([])
   const [period, setPeriod] = useState(120)
   const [subIndicator, setSubIndicator] = useState<string>('macd')
+  const [chartMode, setChartMode] = useState<'kline' | 'intraday'>('kline')
   const [detailModalOpen, setDetailModalOpen] = useState(false)
   const [quickRecordModalOpen, setQuickRecordModalOpen] = useState(false)
   const [editDetailModalOpen, setEditDetailModalOpen] = useState(false)
@@ -411,11 +413,16 @@ const StockDetail: React.FC<StockDetailProps> = ({ embedded = false, tsCode: pro
 
     const chartEl = chartRef.current
     if (
-      !chartInstance.current ||
-      chartInstance.current.isDisposed() ||
-      chartInstance.current.getDom() !== chartEl
+      chartInstance.current &&
+      (chartInstance.current.isDisposed() || chartInstance.current.getDom() !== chartEl)
     ) {
-      chartInstance.current?.dispose()
+      if (!chartInstance.current.isDisposed()) chartInstance.current.dispose()
+      chartInstance.current = null
+    }
+    if (!chartInstance.current) {
+      // The first chart response may arrive while the intraday tab is visible.
+      // Initialize only when the retained K-line container has dimensions.
+      if (!chartEl.clientWidth || !chartEl.clientHeight) return
       chartInstance.current = echarts.getInstanceByDom(chartEl) || echarts.init(chartEl)
     }
     const chart = chartInstance.current
@@ -504,7 +511,8 @@ const StockDetail: React.FC<StockDetailProps> = ({ embedded = false, tsCode: pro
     if (chartLoading || !chartRef.current) return
     const chartEl = chartRef.current
     const observer = new ResizeObserver(() => {
-      if (chartInstance.current) {
+      if (!chartEl.clientWidth || !chartEl.clientHeight) return
+      if (chartInstance.current && !chartInstance.current.isDisposed() && chartInstance.current.getDom() === chartEl) {
         chartInstance.current.resize()
       } else {
         renderChart()
@@ -513,6 +521,17 @@ const StockDetail: React.FC<StockDetailProps> = ({ embedded = false, tsCode: pro
     observer.observe(chartEl)
     return () => observer.disconnect()
   }, [chartLoading, renderChart])
+
+  useEffect(() => {
+    if (chartMode !== 'kline') return
+    const frame = window.requestAnimationFrame(() => {
+      const chartEl = chartRef.current
+      if (!chartEl?.clientWidth || !chartEl.clientHeight) return
+      if (chartInstance.current && !chartInstance.current.isDisposed() && chartInstance.current.getDom() === chartEl) chartInstance.current.resize()
+      else renderChart()
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [chartMode, renderChart])
 
   useEffect(() => {
     if (chartError || chartData?.quotes.length === 0) {
@@ -785,10 +804,22 @@ const StockDetail: React.FC<StockDetailProps> = ({ embedded = false, tsCode: pro
       )}
 
       <Card
-        title="K 线图"
+        title="行情图"
         style={{ marginBottom: 16 }}
         extra={
-          <Space>
+          <Segmented
+            size="small"
+            options={[
+              { label: 'K线', value: 'kline' },
+              { label: '分时（东方财富）', value: 'intraday' },
+            ]}
+            value={chartMode}
+            onChange={(value) => setChartMode(value as 'kline' | 'intraday')}
+          />
+        }
+      >
+        <div style={{ display: chartMode === 'kline' ? undefined : 'none' }}>
+          <Space wrap style={{ marginBottom: 12 }}>
             <Segmented
               size="small"
               options={[
@@ -814,25 +845,27 @@ const StockDetail: React.FC<StockDetailProps> = ({ embedded = false, tsCode: pro
               </Tag>
             )}
           </Space>
-        }
-      >
-        {chartError ? (
-          <Alert
-            type="warning"
-            showIcon
-            title={chartError}
-            description="请确认股票代码包含交易所后缀，或先在数据管理/同步任务中补齐该股票历史行情。"
-          />
-        ) : chartLoading ? (
-          <div style={{ height: embedded ? 440 : 520, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-            K 线加载中...
-          </div>
-        ) : chartData && chartData.quotes.length === 0 ? (
-          <div style={{ height: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-            K 线数据不足，请先同步该股票历史行情
-          </div>
-        ) : (
-          <div ref={chartRef} style={{ width: '100%', height: embedded ? 440 : 520 }} />
+          {chartError ? (
+            <Alert
+              type="warning"
+              showIcon
+              title={chartError}
+              description="请确认股票代码包含交易所后缀，或先在数据管理/同步任务中补齐该股票历史行情。"
+            />
+          ) : chartLoading ? (
+            <div style={{ height: embedded ? 440 : 520, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
+              K 线加载中...
+            </div>
+          ) : chartData && chartData.quotes.length === 0 ? (
+            <div style={{ height: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
+              K 线数据不足，请先同步该股票历史行情
+            </div>
+          ) : (
+            <div key="kline-chart" ref={chartRef} data-testid="stock-kline-chart" style={{ width: '100%', height: embedded ? 440 : 520 }} />
+          )}
+        </div>
+        {chartMode === 'intraday' && tsCode && (
+          <EastmoneyIntradayChart key={tsCode} tsCode={tsCode} height={embedded ? 440 : 520} />
         )}
       </Card>
 
